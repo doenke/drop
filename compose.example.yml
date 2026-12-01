@@ -4,9 +4,11 @@
 #
 # Lieber selbst aus dem Quellcode bauen? Statt der image-Zeile:
 #   build: https://github.com/doenke/drop.git#main
+# (die Version heißt dann "dev").
 
 services:
   drop:
+    # Feste Version statt latest möglich, z. B. ghcr.io/doenke/drop:1.4.17
     image: ghcr.io/doenke/drop:latest
     container_name: drop
     restart: unless-stopped

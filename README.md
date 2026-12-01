@@ -169,6 +169,12 @@ connections.
   brute-force attempts per IP.
 - `DROP_AVATAR_HOSTS` is the SSRF protection for the avatar proxy — the
   shorter the list, the better.
+- **Which version is running?** It's at the bottom of every page and in
+  `GET /healthz` (`{"status":"ok","version":"1.4.17"}`, a good target for
+  Uptime Kuma). Versions follow `x.yy.zzz`: major, days with changes,
+  CI run. Besides `latest`, each image is also tagged with its version, so
+  you can pin one, e.g. `ghcr.io/doenke/drop:1.4.17`. A build straight
+  from the repo shows `dev`.
 
 
 ## License

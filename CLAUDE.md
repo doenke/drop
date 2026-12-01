@@ -49,6 +49,22 @@ Verhaltensfragen dort nachsehen; SPEC.md gewinnt bei Konflikten.
   Quelle — bei jeder inhaltlichen Änderung an der einen **immer auch die
   andere nachziehen**, sonst laufen sie auseinander.
 
+## Versionierung
+- Version `x.yy.zzz` (Muster `doenke/shopping`): `x` von Hand in
+  `versions.json` (`major`; bei neuer Hauptversion `since` auf den Tag
+  setzen), `yy` = Tage mit Änderungen an den `paths` seit `since`, gezählt
+  von `scripts/version.mjs` aus der Git-Historie, `zzz` = CI-Lauf. Nie von
+  Hand hochzählen.
+- Die CI (`.github/workflows/image.yml`, Checkout mit `fetch-depth: 0`)
+  übergibt sie als `APP_VERSION`; das Binary bekommt sie per
+  `-ldflags -X main.version`. Ohne CI heißt sie `dev`.
+- Sichtbar in der Fußzeile, in `/healthz` und im Start-Log. Der Server
+  stempelt sie beim Start in `sw.js` (`__VERSION__`), damit jeder Deploy
+  einen neuen Service Worker und frischen Cache bringt; `dev` bekommt einen
+  Hash über die Web-Dateien angehängt.
+- Kommen neue Ordner mit App-Code dazu: `paths` in `versions.json` ergänzen.
+- Nach einem Merge die Version aus der CI-Zusammenfassung nennen.
+
 ## Verifikation
 - `go build ./...` muss durchlaufen.
 - `go vet ./...` sauber.

@@ -136,10 +136,7 @@ func run(log *slog.Logger) error {
 	}, cfg.PublicURL.Host, cfg.RoomURL, cfg.TrustProxy, log)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte("ok\n"))
-	})
+	mux.HandleFunc("GET /healthz", serveHealth)
 	mux.Handle("GET /ws", wsHandler)
 	mux.Handle("GET /api/qr", qr.New(hub, qrLimiter, cfg.RoomURL, cfg.TrustProxy))
 	oidcAuth.Mount(mux)
@@ -159,7 +156,7 @@ func run(log *slog.Logger) error {
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("drop läuft", "addr", cfg.Addr, "public_url", cfg.PublicURL.String())
+		log.Info("drop läuft", "version", version, "addr", cfg.Addr, "public_url", cfg.PublicURL.String())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errc <- err
 		}

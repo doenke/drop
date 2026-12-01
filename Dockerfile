@@ -8,11 +8,16 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+# Die Version (x.yy.zzz) liefert die CI; ohne sie heißt der Build "dev".
+# Erst hier deklariert, damit eine neue Version den Cache darüber nicht leert.
+ARG APP_VERSION=dev
 # Statisches Binary, damit das Ergebnis auf einem leeren Image läuft.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/drop .
+    go build -trimpath -ldflags="-s -w -X main.version=${APP_VERSION}" -o /out/drop .
 
 FROM gcr.io/distroless/static-debian12:nonroot
+ARG APP_VERSION=dev
+LABEL org.opencontainers.image.version=$APP_VERSION
 COPY --from=build /out/drop /drop
 EXPOSE 8080
 USER nonroot:nonroot

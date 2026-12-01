@@ -454,6 +454,7 @@ main { width: min(var(--container), 100%); margin: 0 auto; }
   transition: color 0.15s ease, text-decoration-color 0.15s ease;
 }
 .site-footer a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+.site-footer .version { margin: 0.35rem 0 0; font-size: 0.72rem; font-family: var(--font-mono); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

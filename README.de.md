@@ -169,6 +169,12 @@ nicht kappt.
   und `DROP_JOIN_RATE_BURST` begrenzen Durchprobier-Versuche pro IP.
 - `DROP_AVATAR_HOSTS` ist der SSRF-Schutz des Profilbild-Proxys — je
   kürzer die Liste, desto besser.
+- **Welche Version läuft?** Sie steht unten auf jeder Seite und in
+  `GET /healthz` (`{"status":"ok","version":"1.4.17"}`, ein gutes Ziel für
+  Uptime Kuma). Versionen folgen `x.yy.zzz`: Hauptversion, Tage mit
+  Änderungen, CI-Lauf. Neben `latest` trägt jedes Image auch seine
+  Version als Tag, du kannst also eine festnageln, z. B.
+  `ghcr.io/doenke/drop:1.4.17`. Ein Build direkt aus dem Repo zeigt `dev`.
 
 
 ## Lizenz

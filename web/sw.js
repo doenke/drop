@@ -6,14 +6,12 @@
  * nichts von /ws, /api oder /auth angefasst.
  */
 
-// VERSION muss bei jeder Änderung an einer SHELL-Datei mit hochgezählt
-// werden. Sonst bleibt ein bereits installierter Service Worker unverändert
-// (der Browser erkennt keine Byte-Änderung an dieser Datei), und wer schon
-// eine ältere app.js im Cache hat, bekommt sie beim ersten Laden nach einem
-// Deploy weiter zusammen mit dem neuen index.html ausgeliefert — genau das
-// hat schon einmal zu einer leeren Seite geführt, weil altes JS auf ein
-// inzwischen entferntes Element zugriff und die Ausführung abbrach.
-const VERSION = 'drop-v4';
+// Der Server ersetzt __VERSION__ beim Start durch die App-Version (lokal:
+// "dev-" plus Hash der Web-Dateien). So ändert sich diese Datei bei jedem
+// Deploy, der Browser installiert den neuen Worker, und es läuft nie eine
+// alte, gecachte app.js zusammen mit einem neuen index.html — das hat schon
+// einmal zu einer leeren Seite geführt.
+const VERSION = 'drop-__VERSION__';
 
 // Ablage für Inhalte aus dem Teilen-Menü, bis app.js sie in einen Raum
 // geschickt hat. Eigener Cache, den das Aufräumen in 'activate' nicht anfasst;

@@ -1,12 +1,14 @@
 # Baut das fertige Container-Image und legt es in der GitHub Container
 # Registry ab (ghcr.io/doenke/drop). Pull Requests bauen nur zur Kontrolle,
-# veröffentlicht wird erst aus main bzw. einem Versions-Tag.
+# veröffentlicht wird erst aus main.
+#
+# Version x.yy.zzz (versions.json, scripts/version.mjs): yy zählt die Tage mit
+# Änderungen an der App, zzz ist dieser CI-Lauf.
 name: Image
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -30,6 +32,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # version.mjs zählt die Tage mit Änderungen aus der Git-Historie.
+          fetch-depth: 0
+      - id: v
+        run: echo "app=$(node scripts/version.mjs app)" >> "$GITHUB_OUTPUT"
+      - run: echo "Version ${{ steps.v.outputs.app }}" >> "$GITHUB_STEP_SUMMARY"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
@@ -42,9 +50,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
+            type=raw,value=${{ steps.v.outputs.app }}
             type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
             type=sha
       - uses: docker/build-push-action@v6
         with:
@@ -53,5 +60,6 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.v.outputs.app }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
