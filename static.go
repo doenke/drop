@@ -58,28 +58,6 @@ func newAsset(body []byte, contentType string) asset {
 	}
 }
 
-// manifestDoc spiegelt web/manifest.json, damit applyBranding Name und
-// Short-Name anpassen kann, ohne den Rest der Datei von Hand nachzubauen.
-type manifestDoc struct {
-	Name            string `json:"name"`
-	ShortName       string `json:"short_name"`
-	Description     string `json:"description"`
-	Lang            string `json:"lang"`
-	Dir             string `json:"dir"`
-	StartURL        string `json:"start_url"`
-	Scope           string `json:"scope"`
-	Display         string `json:"display"`
-	Orientation     string `json:"orientation"`
-	BackgroundColor string `json:"background_color"`
-	ThemeColor      string `json:"theme_color"`
-	Icons           []struct {
-		Src     string `json:"src"`
-		Sizes   string `json:"sizes"`
-		Type    string `json:"type"`
-		Purpose string `json:"purpose,omitempty"`
-	} `json:"icons"`
-}
-
 // brandingData sind die Werte, die index.html als Go-Template einsetzt.
 type brandingData struct {
 	Title         string
@@ -115,13 +93,19 @@ func applyBranding(cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("manifest.json lesen: %w", err)
 	}
-	var manifest manifestDoc
+	// Eine generische Map statt eines festen Structs: so wandern alle übrigen
+	// Felder (etwa share_target) unverändert durch, auch künftige.
+	var manifest map[string]json.RawMessage
 	if err := json.Unmarshal(manSource, &manifest); err != nil {
 		return fmt.Errorf("manifest.json lesen: %w", err)
 	}
-	manifest.Name = cfg.Title
-	manifest.ShortName = cfg.Title
-	out, err := json.MarshalIndent(&manifest, "", "  ")
+	title, err := json.Marshal(cfg.Title)
+	if err != nil {
+		return fmt.Errorf("Titel kodieren: %w", err)
+	}
+	manifest["name"] = title
+	manifest["short_name"] = title
+	out, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return fmt.Errorf("manifest.json rendern: %w", err)
 	}
@@ -135,6 +119,13 @@ func applyBranding(cfg *config.Config) error {
 func mountStatic(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", serveShell)
 	mux.HandleFunc("GET /r/{token}", serveShell)
+	// Ziel des Teilen-Menüs auf Android. Normalerweise fängt der Service
+	// Worker den POST ab und hält die Inhalte im Browser; kommt er doch hier
+	// an (Service Worker noch nicht aktiv), öffnet wenigstens die App statt
+	// einer Fehlerseite. Der Body wird bewusst nicht gelesen.
+	mux.HandleFunc("POST /share", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
 	mux.HandleFunc("GET /static/{file...}", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r, r.PathValue("file"))
 	})

@@ -8,6 +8,50 @@ import (
 	"github.com/doenke/drop/internal/config"
 )
 
+// manifestDoc ist nur die Lesehilfe für die Tests; applyBranding selbst
+// arbeitet auf einer generischen Map, damit kein Feld verloren geht.
+type manifestDoc struct {
+	Name        string `json:"name"`
+	ShortName   string `json:"short_name"`
+	Icons       []any  `json:"icons"`
+	ShareTarget *struct {
+		Action  string `json:"action"`
+		Method  string `json:"method"`
+		Enctype string `json:"enctype"`
+		Params  struct {
+			Files []struct {
+				Name string `json:"name"`
+			} `json:"files"`
+		} `json:"params"`
+	} `json:"share_target"`
+}
+
+// TestApplyBrandingKeepsShareTarget hält die Falle fest, in die ein festes
+// Struct für das Manifest läuft: jedes nicht aufgeführte Feld fiel beim
+// Neuschreiben stillschweigend weg — und mit ihm das Teilen-Ziel.
+func TestApplyBrandingKeepsShareTarget(t *testing.T) {
+	if err := applyBranding(&config.Config{Title: "TeamDrop"}); err != nil {
+		t.Fatalf("applyBranding: %v", err)
+	}
+	var manifest manifestDoc
+	if err := json.Unmarshal(assets["manifest.json"].body, &manifest); err != nil {
+		t.Fatalf("manifest.json ist kein gültiges JSON: %v", err)
+	}
+	st := manifest.ShareTarget
+	if st == nil {
+		t.Fatal("share_target ist beim Rendern verlorengegangen")
+	}
+	if st.Action != "/share" || st.Method != "POST" || st.Enctype != "multipart/form-data" {
+		t.Errorf("share_target unvollständig: %+v", st)
+	}
+	if len(st.Params.Files) != 1 || st.Params.Files[0].Name != "files" {
+		t.Errorf("share_target nimmt keine Dateien an: %+v", st.Params.Files)
+	}
+	if manifest.Name != "TeamDrop" {
+		t.Errorf("Name = %q, erwartet TeamDrop", manifest.Name)
+	}
+}
+
 func TestApplyBrandingDefaults(t *testing.T) {
 	if err := applyBranding(&config.Config{Title: "drop"}); err != nil {
 		t.Fatalf("applyBranding: %v", err)
