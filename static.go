@@ -62,10 +62,12 @@ func newAsset(body []byte, contentType string) asset {
 type brandingData struct {
 	Title         string
 	HeaderLogoURL string
+	Version       string
 }
 
 // applyBranding rendert index.html und manifest.json mit dem konfigurierten
-// Titel und optionalen Kopfzeilen-Logo. Muss einmal nach dem Laden der
+// Titel und optionalen Kopfzeilen-Logo und stempelt die App-Version in
+// index.html und sw.js. Muss einmal nach dem Laden der
 // Konfiguration laufen, bevor der Server Verbindungen annimmt — danach liest
 // niemand mehr aus assets, während hier geschrieben wird.
 //
@@ -83,7 +85,7 @@ func applyBranding(cfg *config.Config) error {
 		return fmt.Errorf("index.html als Template lesen: %w", err)
 	}
 	var buf bytes.Buffer
-	data := brandingData{Title: cfg.Title, HeaderLogoURL: cfg.HeaderLogoURL}
+	data := brandingData{Title: cfg.Title, HeaderLogoURL: cfg.HeaderLogoURL, Version: version}
 	if err := tmpl.Execute(&buf, data); err != nil {
 		return fmt.Errorf("index.html rendern: %w", err)
 	}
@@ -110,7 +112,41 @@ func applyBranding(cfg *config.Config) error {
 		return fmt.Errorf("manifest.json rendern: %w", err)
 	}
 	assets["manifest.json"] = newAsset(out, assets["manifest.json"].contentType)
+
+	// Der Cache-Name des Service Workers folgt der App-Version. Weil jeder
+	// CI-Lauf eine neue Version hat, ändert sich sw.js bei jedem Deploy, der
+	// Browser installiert den neuen Worker und lädt die Shell frisch.
+	swSource, err := fs.ReadFile(webFS, "web/sw.js")
+	if err != nil {
+		return fmt.Errorf("sw.js lesen: %w", err)
+	}
+	sw := bytes.ReplaceAll(swSource, []byte("__VERSION__"), []byte(cacheTag()))
+	assets["sw.js"] = newAsset(sw, assets["sw.js"].contentType)
 	return nil
+}
+
+// cacheTag ist der Teil des Service-Worker-Cache-Namens, der sich bei jedem
+// Deploy ändern muss. Builds ohne CI heißen alle "dev"; dort hängt ein Hash
+// über die eingebetteten Web-Dateien dran, damit auch ein lokaler Build mit
+// geändertem Frontend einen neuen Worker bekommt.
+func cacheTag() string {
+	if version != "dev" {
+		return version
+	}
+	h := sha256.New()
+	_ = fs.WalkDir(webFS, "web", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(webFS, p)
+		if err != nil {
+			return err
+		}
+		h.Write([]byte(p))
+		h.Write(body)
+		return nil
+	})
+	return "dev-" + hex.EncodeToString(h.Sum(nil))[:8]
 }
 
 // mountStatic registriert die App-Shell und alle statischen Dateien. Die Shell
