@@ -29,6 +29,10 @@ ist drüben.
   oder herunterladen, alles andere herunterladen.
 - **Als App installieren** – drop ist eine PWA und lässt sich auf dem
   Homescreen ablegen.
+- **Direkt vom Handy teilen** – auf Android installiert, taucht drop im
+  Teilen-Menü auf. Fotos, Dateien und Links landen im zuletzt offenen Raum;
+  ist der weg, fragt drop erst nach einem neuen oder einem Beitritt.
+  (iOS unterstützt Teilen-Ziele für Web-Apps nicht.)
 - **Auf Englisch oder Deutsch** – die Oberfläche erkennt automatisch die
   Sprache des Browsers.
 

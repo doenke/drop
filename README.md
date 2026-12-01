@@ -29,6 +29,10 @@ other side.
   images, download everything else.
 - **Install it as an app** – drop is a PWA and can be added to your home
   screen.
+- **Share straight from your phone** – once installed on Android, drop
+  shows up in the system share menu. Photos, files, and links go into the
+  room you last had open; if it's gone, drop asks you to open or join one
+  first. (iOS doesn't support share targets for web apps.)
 - **In English or German** – the interface automatically detects your
   browser's language.
 

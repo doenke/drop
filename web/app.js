@@ -70,6 +70,9 @@
     feedEmpty: document.getElementById('feed-empty'),
     dropzone: document.getElementById('dropzone'),
     toasts: document.getElementById('toasts'),
+    shareBox: document.getElementById('share-pending'),
+    shareText: document.getElementById('share-pending-text'),
+    btnShareDiscard: document.getElementById('btn-share-discard'),
   };
 
   const state = {
@@ -86,6 +89,8 @@
     reconnectDelay: 500,
     reconnectTimer: null,
     leaving: false,
+    share: null,          // Inhalte aus dem Teilen-Menü, die auf einen Raum warten
+    autoJoin: false,      // Beitritt zum gemerkten Raum läuft, Fehler leise behandeln
   };
 
   /* ---------------------------------------------------------------- Hilfen */
@@ -234,10 +239,16 @@
   }
 
   function handleServerError(msg) {
-    toast(I18N.errorText(msg.code) || msg.message || I18N.t('toast_error_generic'), 'error');
-    if (msg.code === 'room-not-found' || msg.code === 'room-full') {
+    const lost = msg.code === 'room-not-found' || msg.code === 'room-full';
+    // Der gemerkte Raum vom letzten Mal ist weg: kein Fehler aus Sicht des
+    // Nutzers, das Geteilte wartet einfach auf der Startseite auf einen Raum.
+    if (lost && state.autoJoin) {
+      state.autoJoin = false;
       leaveRoom({ silent: true });
+      return;
     }
+    toast(I18N.errorText(msg.code) || msg.message || I18N.t('toast_error_generic'), 'error');
+    if (lost) leaveRoom({ silent: true });
   }
 
   function handleBinary(buffer) {
@@ -260,6 +271,7 @@
   function showLanding() {
     el.landing.hidden = false;
     el.room.hidden = true;
+    renderShareBanner();
   }
 
   function showRoom() {
@@ -289,11 +301,15 @@
     const path = `/r/${msg.token}`;
     if (location.pathname !== path) history.replaceState(null, '', path);
     showRoom();
+    rememberRoom(msg.token);
+    state.autoJoin = false;
 
     if (msg.created) toast(I18N.t('toast_room_open'), 'ok');
+    flushPendingShare();
   }
 
   function leaveRoom({ silent = false } = {}) {
+    forgetRoom();
     state.leaving = true;
     clearTimeout(state.reconnectTimer);
     if (state.ws) state.ws.close();
@@ -322,6 +338,112 @@
 
   function updateFeedEmpty() {
     el.feedEmpty.hidden = el.feed.childElementCount > 0;
+  }
+
+  /* ------------------------------------------------------- Teilen-Ziel (PWA) */
+
+  // Der zuletzt offene Raum, damit etwas aus dem Teilen-Menü des Handys ohne
+  // Umweg dort landet, wo der Rechner gerade wartet. Der Token liegt nur auf
+  // diesem Gerät und wird beim Verlassen wieder entfernt.
+  const ROOM_KEY = 'drop-room';
+
+  function rememberRoom(token) {
+    try { localStorage.setItem(ROOM_KEY, token); } catch { /* privater Modus */ }
+  }
+
+  function forgetRoom() {
+    try { localStorage.removeItem(ROOM_KEY); } catch { /* privater Modus */ }
+  }
+
+  function rememberedRoom() {
+    try { return localStorage.getItem(ROOM_KEY); } catch { return null; }
+  }
+
+  // Dieselben Schlüssel, unter denen sw.js den Share-POST ablegt.
+  const SHARE_CACHE = 'drop-share';
+  const SHARE_META = '/__share/meta';
+  const SHARE_FILE = '/__share/file/';
+
+  async function loadPendingShare() {
+    if (!('caches' in window)) return null;
+    try {
+      const cache = await caches.open(SHARE_CACHE);
+      const metaResponse = await cache.match(SHARE_META);
+      if (!metaResponse) return null;
+      const meta = await metaResponse.json();
+      const files = [];
+      for (let i = 0; i < meta.files.length; i++) {
+        const response = await cache.match(SHARE_FILE + i);
+        if (!response) continue;
+        const { name, type } = meta.files[i];
+        files.push(new File([await response.blob()], name || 'file', { type: type || '' }));
+      }
+      return { title: meta.title || '', text: meta.text || '', url: meta.url || '', files };
+    } catch {
+      return null;
+    }
+  }
+
+  function clearShareCache() {
+    if ('caches' in window) caches.delete(SHARE_CACHE).catch(() => { /* egal */ });
+  }
+
+  // Android liefert Titel, Text und URL getrennt und oft doppelt (die URL
+  // steckt meist schon im Text). Daraus wird ein einziges Snippet.
+  function shareSnippet({ title, text, url, files }) {
+    if (!text && !url && files.length) return '';
+    const parts = [];
+    if (title && title !== text) parts.push(title);
+    if (text) parts.push(text);
+    if (url && !text.includes(url)) parts.push(url);
+    return parts.join('\n').trim();
+  }
+
+  function renderShareBanner() {
+    const share = state.share;
+    el.shareBox.hidden = !share;
+    if (!share) return;
+    const what = share.files.map((f) => f.name);
+    if (shareSnippet(share)) what.push(I18N.t('share_what_text'));
+    el.shareText.textContent = I18N.t('share_pending', { what: what.join(', ') });
+  }
+
+  function flushPendingShare() {
+    const share = state.share;
+    if (!share) return;
+    state.share = null;
+    renderShareBanner();
+    el.btnLogin.href = '/auth/login';
+    const snippet = shareSnippet(share);
+    if (snippet) sendTextItem(snippet);
+    share.files.forEach(queueFile);
+    clearShareCache();
+    toast(I18N.t('share_sent'), 'ok');
+  }
+
+  function discardPendingShare() {
+    state.share = null;
+    clearShareCache();
+    renderShareBanner();
+    el.btnLogin.href = '/auth/login';
+  }
+
+  // receiveShare läuft beim Start, wenn der Service Worker nach einem Teilen
+  // auf /?share=1 weitergeleitet hat.
+  async function receiveShare() {
+    history.replaceState(null, '', '/');
+    state.share = await loadPendingShare();
+    if (!state.share) return;
+    // Der Login-Umweg (Raum erstellen braucht eine Anmeldung) soll das
+    // Geteilte nicht verlieren: es liegt bis zum Senden im Cache.
+    el.btnLogin.href = `/auth/login?next=${encodeURIComponent('/?share=1')}`;
+    const token = rememberedRoom();
+    if (token) {
+      state.autoJoin = true;
+      send({ type: 'join', token });
+      return;
+    }
+    renderShareBanner();
   }
 
   /* ------------------------------------------------------------ Live-Textbox */
@@ -671,6 +793,7 @@
 
   el.btnLiveCopy.addEventListener('click', () => copyText(el.liveText.value));
   el.btnLivePaste.addEventListener('click', pasteIntoLiveText);
+  el.btnShareDiscard.addEventListener('click', discardPendingShare);
 
   el.btnPaste.addEventListener('click', pasteFromClipboard);
   el.btnFile.addEventListener('click', () => el.fileInput.click());
@@ -756,6 +879,8 @@
       // Der Login soll nach dem Anmelden wieder hier landen.
       el.btnLogin.href = `/auth/login?next=${encodeURIComponent(location.pathname)}`;
       send({ type: 'join', token: decodeURIComponent(match[1]) });
+    } else if (new URLSearchParams(location.search).has('share')) {
+      receiveShare();
     }
   }
 
